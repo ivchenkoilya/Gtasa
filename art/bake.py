@@ -17,13 +17,13 @@ def X(a):return rot(0,a)
 def Y(a):return rot(1,a)
 def Z(a):return rot(2,a)
 def rgb(code):return V(list(bytes.fromhex(code)),float)
-skin='A85F3D'
+skin="935138"
 shade='74382B'
-jeans='4269A4'
-denim='293F70'
+jeans="426592"
+denim="253356"
 gold='FFD066'
-cloth='22845D'
-green='0F4C39'
+cloth="EEE4CF"
+green="343037"
 black='201D26'
 white='FFF8E3'
 rubber='D5DDC8'
@@ -106,11 +106,11 @@ def pose(action,frame):
         loft(o,up,[(.115,.11,.14,0),(.01,.147,.175,0),(-.21,.134,.15,0),(-.39,.12,.128,0),(-.44,.125,.141,.01),(-.51,.114,.124,0),(-.55,.105,.093,0)],lambda j,l:denim if l==(3 if s>0 else 8) or j==4 else jeans)
         loft(k,lo,[(.055,.111,.135,0),(-.075,.129,.135,0),(-.23,.116,.128,0),(-.35,.124,.144,.008),(-.381,.113,.126,0),(-.42,.13,.142,0),(-.47,.127,.144,0)],lambda j,l:denim if j in (3,5) or l==(3 if s>0 else 8) else jeans)
         shoe=Y(s*10)@X(26 if walk and q*s>.26 else 0)
-        loft(an,shoe,[(.08,.091,.102,0),(.018,.106,.145,.024),(-.023,.113,.208,.084),(-.068,.116,.222,.09),(-.08,.118,.223,.09),(-.115,.116,.223,.09)],lambda j,l:[black,green,white,cloth,rubber][j])
+        loft(an,shoe,[(.08,.091,.102,0),(.018,.106,.145,.024),(-.023,.113,.208,.084),(-.068,.116,.222,.09),(-.08,.118,.223,.09),(-.115,.116,.223,.09)],lambda j,l:[black,"9B3728",white,black,rubber][j])
         for z in (.114,.157,.198):oval(an+shoe@[0,.015-(z-.11)*.4,z],shoe,(.062,.009,.009),white)
     loft(hip,torso,[(-.07,.249,.169,0),(.12,.249,.164,0),(.17,.22,.15,0)],denim)
-    # Jersey, open emerald warm-up vest, piping and pendant.
-    loft(hip,torso,[(.039,.271,.194,0),(.084,.277,.20,0),(.113,.268,.192,0),(.15,.264,.198,0),(.37,.253,.168,0),(.567,.307,.194,0),(.657,.304,.167,0),(.73,.245,.136,0),(.766,.123,.11,0)],lambda j,k: white if j==0 or k in (0,15) else ('C8D492' if k in (1,14) and j>2 else green if j==1 or k in (3,12) else cloth),16)
+    # Cream baseball jersey, contrast piping and pendant.
+    loft(hip,torso,[(.039,.271,.194,0),(.084,.277,.20,0),(.113,.268,.192,0),(.15,.264,.198,0),(.37,.253,.168,0),(.567,.307,.194,0),(.657,.304,.167,0),(.73,.245,.136,0),(.766,.123,.11,0)],lambda j,k: white if j==0 or k in (0,15) else ('EBE3CF' if k in (1,14) and j>2 else green if j==1 or k in (3,12) else cloth),16)
     loft(hip,torso,[(.716,.116,.105,0),(.825,.094,.094,.01),(.95,.086,.093,.017)],skin)
     for s in (-1,1):
         for r in np.linspace(0,1,13):
@@ -118,8 +118,12 @@ def pose(action,frame):
     oval(hip+torso@[0,.445,.203],torso,(.046,.058,.015),gold)
     neck=hip+torso@[0,.802,.018]
     h=torso@Y(turn)@X(nod)@Z(tilt)
-    mesh(neck+((vs-[0,1.94,-.045])*[1.36,1.16,1.23])@h.T,head,skin)
+    mesh(neck+((vs-[0,1.94,-.045])*[1.35,1.14,1.23])@h.T,head,skin)
     loft(neck,h,[(.218,.135,.144,.002),(.267,.143,.16,.001),(.348,.135,.157,0),(.383,.093,.112,0),(.391,.067,.088,0)],lambda j,l:black if j>0 else '352832')
+    # Backwards burgundy cap, short bill and brass snap.
+    loft(neck,h,[(.246,.143,.16,0),(.263,.153,.168,0),(.344,.14,.16,0),(.39,.102,.107,0),(.409,.045,.045,0)],lambda j,l:"51252B" if j==0 else "A52F27")
+    oval(neck+h@[0,.257,-.19],h,(.127,.018,.116),"662026")
+    oval(neck+h@[0,.275,.162],h,(.054,.012,.014),gold)
     for s in (-1,1):
         oval(neck+h@[s*.12,.147,-.008],h,(.03,.05,.031),skin)
         oval(neck+h@[s*.14,.12,.007],h,(.015,.014,.013),gold)
@@ -129,7 +133,7 @@ def pose(action,frame):
     oval(neck+h@[0,.178,.143],h,(.041,.009,.012),black)
     oval(neck+h@[0,.065,.132],h,(.044,.008,.01),shade)
     for s in (-1,1):
-        swing=-5;curl=11;spread=12;out=0
+        swing=-6;curl=15;spread=14;out=0
         if walk:swing=-phase*(49 if run else 29)-(25 if run else 8);curl=79 if run else 24
         if action in ('crouch','land','rest'):swing=32*dip;curl=22;spread+=16*dip
         if action=="wave" and s<0:spread+=72*ease;out=-(94+29*sin(3*a))*ease;curl=10
@@ -142,8 +146,8 @@ def pose(action,frame):
         if action=='look' and s==1:spread=39;curl=84;out=65
         arm=torso@Z(spread*s)@X(-swing)
         fore=arm@Z(-out*s)@X(-curl)
-        o=hip+torso@[s*.283,.627,0]; elbow=o+arm@[0,-.37,0];wrist=elbow+fore@[0,-.31,0]
-        loft(o,arm,[(.085,.067,.075,0),(.036,.105,.132,0),(-.14,.122,.128,0),(-.179,.122,.131,0),(-.192,.12,.13,0)],lambda j,l:green if j==2 else white)
+        o=hip+torso@[s*.291,.627,0]; elbow=o+arm@[0,-.37,0];wrist=elbow+fore@[0,-.31,0]
+        loft(o,arm,[(.085,.067,.075,0),(.036,.105,.132,0),(-.14,.122,.128,0),(-.179,.122,.131,0),(-.192,.12,.13,0)],lambda j,l:green if j==2 else "E8E2CD")
         loft(o,arm,[(-.15,.095,.098,0),(-.21,.103,.101,0),(-.33,.079,.077,0),(-.409,.067,.069,0)],skin)
         loft(elbow,fore,[(.055,.068,.07,0),(-.072,.083,.086,0),(-.271,.054,.054,0),(-.34,.056,.055,0)],skin)
         if s==1:loft(elbow,fore,[(-.245,.067,.068,0),(-.284,.066,.067,0)],gold)
