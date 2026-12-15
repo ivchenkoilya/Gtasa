@@ -1,0 +1,59 @@
+name: Welcome Home APK
+on:
+  push:
+    branches: [main]
+    paths: ['app/**','engine/**','gradle/**','*.kts','gradle.properties','gradlew','.github/workflows/android.yml','tools/**']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-36" "build-tools;35.0.0"
+      - name: Resource parity and source assets
+        run: python3 tools/verify.py
+      - name: Build and verify
+        run: ./gradlew :engine:test :app:lintDebug :app:assembleDebug --stacktrace
+      - name: Verify signature and checksum
+        run: |
+          mkdir dist
+          cp app/build/outputs/apk/debug/app-debug.apk dist/GroveLife-0.1.0.apk
+          cd dist
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose GroveLife-0.1.0.apk
+          sha256sum GroveLife-0.1.0.apk > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GroveLife-0.1.0
+          path: dist/
+          if-no-files-found: error
+  preview:
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Publish v0.1.0')
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: GroveLife-0.1.0
+          path: dist
+      - name: Create immutable versioned test download
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cd dist
+          sha256sum --check SHA256SUMS
+          gh release create v0.1.0 --target "$GITHUB_SHA" --prerelease --title "GROVE LIFE 0.1.0 — Welcome Home" --notes "Android 11+ · тестовая debug-сборка. Ключ временный. Перед сменой лаунчера попробуй приложение. Установка и возврат к One UI описаны в README." GroveLife-0.1.0.apk SHA256SUMS
