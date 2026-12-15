@@ -73,7 +73,7 @@ private fun Header(title:Int,back:()->Unit) {
                 for(d in listOf(-1,1))drawLine(Cream,c.copy(x=c.x-dx),c.copy(y=c.y+d*dx),2.dp.toPx(),StrokeCap.Round)
             }
         }
-        Text(stringResource(title),Modifier.padding(start=16.dp),fontFamily=StreetFont,fontSize=25.sp)
+        Text(stringResource(title),Modifier.padding(start=16.dp),color=Cream,fontFamily=StreetFont,fontSize=25.sp)
     }
 }
 @OptIn(ExperimentalFoundationApi::class)
@@ -99,7 +99,7 @@ fun Apps(vm:HomeModel,apps:List<Entry>,choosing:Boolean,back:()->Unit,open:(Entr
                     .combinedClickable(onClick={open(e)},onLongClick={if(choosing)open(e)else hold(e)})
                     .padding(horizontal=3.dp,vertical=10.dp),horizontalAlignment=Alignment.CenterHorizontally){
                     AppLogo(vm,e,50.dp)
-                    Text(e.title,Modifier.padding(top=6.dp),maxLines=2,minLines=2,
+                    Text(e.title,Modifier.padding(top=6.dp),color=Cream,maxLines=2,minLines=2,
                         fontSize=12.sp,lineHeight=15.sp,textAlign=TextAlign.Center,overflow=TextOverflow.Ellipsis)
                 }
             }

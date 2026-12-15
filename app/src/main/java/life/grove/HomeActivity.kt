@@ -60,7 +60,7 @@ class HomeActivity:ComponentActivity() {
             val tag=state.options.language
             val config=remember(base,tag){Configuration(base).apply {if(tag.isNotBlank())setLocale(Locale.forLanguageTag(tag))}}
             val local=remember(ctx,config){ctx.createConfigurationContext(config)}
-            CompositionLocalProvider(LocalConfiguration provides config, LocalContext provides local) {
+            CompositionLocalProvider(LocalConfiguration provides config, LocalContext provides local, LocalContentColor provides Cream) {
                 MaterialTheme(colorScheme=darkColorScheme(primary=Lime,onPrimary=Ink,surface=Ink,background=Ink,
                     onSurface=Cream, onBackground=Cream,secondary=Peach, surfaceContainerHigh=Panel)) {
                     val err=state.error
@@ -113,7 +113,7 @@ private fun deviceState(game:Street,model:HomeModel,active:Boolean):Device {
             game.greet()
         }
         onDispose {
-            if(active) {context.unregisterReceiver(receiver);model.store(game.save(System.currentTimeMillis()))}
+            if(active) {game.release();context.unregisterReceiver(receiver);model.store(game.save(System.currentTimeMillis()))}
         }
     }
     return device

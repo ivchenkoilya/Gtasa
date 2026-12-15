@@ -57,3 +57,25 @@ jobs:
           cd dist
           sha256sum --check SHA256SUMS
           gh release create v0.1.0 --target "$GITHUB_SHA" --prerelease --title "GROVE LIFE 0.1.0 — Welcome Home" --notes "Android 11+ · тестовая сборка с отладочной подписью. Ключ временный. Перед сменой лаунчера попробуй приложение. Установка и возврат к One UI описаны в README." GroveLife-0.1.0.apk SHA256SUMS
+  smoke:
+    needs: verify
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: GroveLife-0.1.0
+          path: dist
+      - name: Run launcher on a disposable Android 15 emulator
+        run: bash tools/emulator.sh dist/GroveLife-0.1.0.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Android-15-captures
+          path: |
+            screens/
+            emulator.log
