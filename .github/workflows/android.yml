@@ -1,4 +1,4 @@
-name: Welcome Home APK
+name: Grove Street APK
 on:
   push:
     branches: [main]
@@ -29,25 +29,25 @@ jobs:
       - name: Verify signature and checksum
         run: |
           mkdir dist
-          cp app/build/outputs/apk/preview/app-preview.apk dist/GroveLife-0.1.0.apk
+          cp app/build/outputs/apk/preview/app-preview.apk dist/GroveStreet-0.1.1.apk
           cd dist
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose GroveLife-0.1.0.apk
-          sha256sum GroveLife-0.1.0.apk > SHA256SUMS
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose GroveStreet-0.1.1.apk
+          sha256sum GroveStreet-0.1.1.apk > SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: GroveLife-0.1.0
+          name: GroveStreet-0.1.1
           path: dist/
           if-no-files-found: error
   preview:
     needs: verify
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Publish v0.1.0')
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Publish v0.1.1')
     permissions:
       contents: write
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: GroveLife-0.1.0
+          name: GroveStreet-0.1.1
           path: dist
       - name: Create immutable versioned test download
         env:
@@ -56,7 +56,7 @@ jobs:
         run: |
           cd dist
           sha256sum --check SHA256SUMS
-          gh release create v0.1.0 --target "$GITHUB_SHA" --prerelease --title "GROVE LIFE 0.1.0 — Welcome Home" --notes "Android 11+ · тестовая сборка с отладочной подписью. Ключ временный. Перед сменой лаунчера попробуй приложение. Установка и возврат к One UI описаны в README." GroveLife-0.1.0.apk SHA256SUMS
+          gh release create v0.1.1 --target "$GITHUB_SHA" --prerelease --title "Grove Street 0.1.1 — Welcome Home" --notes "Android 11+ · тестовая сборка с отладочной подписью. Ключ временный. Перед сменой лаунчера попробуй приложение. Установка и возврат к One UI описаны в README." GroveStreet-0.1.1.apk SHA256SUMS
   smoke:
     needs: verify
     if: github.event_name != 'pull_request'
@@ -68,10 +68,10 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: GroveLife-0.1.0
+          name: GroveStreet-0.1.1
           path: dist
       - name: Run launcher on a disposable Android 15 emulator
-        run: bash tools/emulator.sh dist/GroveLife-0.1.0.apk
+        run: bash tools/emulator.sh dist/GroveStreet-0.1.1.apk
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -79,3 +79,18 @@ jobs:
           path: |
             screens/
             emulator.log
+  captures:
+    needs: [smoke, preview]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Android-15-captures
+          path: result
+      - name: Publish screenshots from the disposable emulator
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release upload v0.1.1 result/screens/*.png

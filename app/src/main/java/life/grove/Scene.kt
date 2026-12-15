@@ -27,17 +27,25 @@ import java.text.NumberFormat
 import java.util.*
 import kotlin.math.*
 
-class Art(val background:ImageBitmap,val sprite:Bitmap)
+class Art(val background:ImageBitmap,val sprite:Bitmap?,val retro:Boolean)
 @Composable
-fun loadArt():Art? {
+fun loadArt(character:Boolean,retro:Boolean):Art? {
     val context=LocalContext.current.applicationContext
-    val art by produceState<Art?>(null,context){
+    val custom=FilesLocal.current
+    val bg by produceState<ImageBitmap?>(null,retro){
         value=withContext(Dispatchers.IO){
-            fun decode(asset:String)=context.assets.open(asset).use{BitmapFactory.decodeStream(it)!!}
-            Art(decode("palm_court.webp").asImageBitmap(),decode("ray.webp"))
+            val opts=BitmapFactory.Options().apply{inSampleSize=if(retro)2 else 1}
+            context.assets.open("palm_court.webp").use{BitmapFactory.decodeStream(it,null,opts)!!.asImageBitmap()}
         }
     }
-    return art
+    val sprite by produceState<Bitmap?>(null,character,custom.visual){
+        value=if(!character)null else withContext(Dispatchers.IO){
+            val file=Item.HERO.file(context)
+            (if(file.exists())BitmapFactory.decodeFile(file.path) else null)
+                ?: context.assets.open("ray.webp").use{BitmapFactory.decodeStream(it)}
+        }
+    }
+    return remember(bg,sprite,retro){bg?.let{Art(it,sprite,retro)}}
 }
 
 private val grades=listOf(
@@ -48,17 +56,21 @@ private val grades=listOf(
 @Composable
 fun District(art:Art?,light:Light,clock:State<Long>,animated:Boolean){
     if(art==null)return
-    val filter=remember(light){
+    val filter=remember(light,art.retro){
         val g=grades[light.ordinal]
-        ColorFilter.colorMatrix(ColorMatrix(floatArrayOf(
-            g[0],0f,0f,0f,g[3], 0f,g[1],0f,0f,g[4], 0f,0f,g[2],0f,g[5], 0f,0f,0f,1f,0f)))
+        val matrix=ColorMatrix(floatArrayOf(
+            g[0],0f,0f,0f,g[3], 0f,g[1],0f,0f,g[4], 0f,0f,g[2],0f,g[5], 0f,0f,0f,1f,0f))
+        if(art.retro)matrix*=ColorMatrix(floatArrayOf(1.16f,0f,0f,0f,-10f,0f,1.08f,0f,0f,-10f,
+            0f,0f,1.1f,0f,-10f,0f,0f,0f,1f,0f))
+        ColorFilter.colorMatrix(matrix)
     }
-    Image(art.background,null,Modifier.fillMaxSize(),contentScale=ContentScale.Crop,colorFilter=filter)
+    Image(art.background,null,Modifier.fillMaxSize().graphicsLayer(),contentScale=ContentScale.Crop,colorFilter=filter,
+        filterQuality=if(art.retro)FilterQuality.None else FilterQuality.Low)
     val stars=remember {val r=kotlin.random.Random(91);List(42){Offset(r.nextFloat(),r.nextFloat()*.37f)}}
     val night=light==Light.NIGHT || light==Light.EVENING
-    Canvas(Modifier.fillMaxSize()) {
+    Canvas(Modifier.fillMaxSize().graphicsLayer()) {
         val w=size.width;val h=size.height
-        val time=if(animated)clock.value/1000f else 0f
+        val time=if(animated)(clock.value%32000L)/1000f else 0f
         if(night) {
             stars.forEachIndexed{i,p->
                 drawCircle(Cream.copy(alpha=(.5f+.31f*sin(time+i))),(.45f+.29f*(i%3)).dp.toPx(),Offset(p.x*w,p.y*h))
@@ -66,7 +78,7 @@ fun District(art:Art?,light:Light,clock:State<Long>,animated:Boolean){
             val scale=max(w/art.background.width,h/art.background.height)
             fun lamp(x:Float,y:Float,r:Float){
                 val point=Offset(w/2+(x-.5f)*art.background.width*scale,h/2+(y-.5f)*art.background.height*scale)
-                val radius=r*scale
+                val radius=r*scale*art.background.width/852f
                 drawCircle(Brush.radialGradient(listOf(Peach.copy(alpha=.78f),Color.Transparent),point,radius),radius,point)
             }
             lamp(.665f,.386f,54f);lamp(.66f,.49f,26f)
@@ -82,19 +94,27 @@ fun District(art:Art?,light:Light,clock:State<Long>,animated:Boolean){
                 drawLine(ink,p,p+Offset(span,-lift),1.dp.toPx(),StrokeCap.Round)
             }
         }
+    }
+    Canvas(Modifier.fillMaxSize().graphicsLayer()){
         drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha=.4f),.25f to Color.Transparent,
             .68f to Color.Transparent,1f to Color.Black.copy(alpha=.72f)))
     }
 }
 @Composable
 fun Ray(art:Art?,game:Street,tick:State<Long>,height:Float){
-    if(art==null)return
-    val src=remember{Rect()};val dest=remember{RectF()};val paint=remember{Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)}
-    Canvas(Modifier.fillMaxSize()){
+    val sprite=art?.sprite ?: return
+    val src=remember{Rect()};val dest=remember{RectF()};val paint=remember(art.retro){Paint(if(art.retro)0 else Paint.FILTER_BITMAP_FLAG)}
+    val scale=height/184f
+    val x=96*scale
+    val y=204*scale
+    val d=androidx.compose.ui.platform.LocalDensity.current
+    Canvas(Modifier.size(with(d){(192*scale).toDp()},with(d){(224*scale).toDp()}).graphicsLayer{
         tick.value
-        val scale=height/184f
-        val x=game.x;val y=game.y
-        if(x==0f)return@Canvas
+        translationX=game.x-x
+        translationY=game.y-y
+    }){
+        tick.value
+        if(game.x==0f)return@Canvas
         if(!game.airborne && game.motion!=Motion.HELD){
             val shadowW=scale*90
             drawOval(Color.Black.copy(alpha=.32f),Offset(x-shadowW/2,y-7*scale),Size(shadowW,13*scale))
@@ -106,7 +126,7 @@ fun Ray(art:Art?,game:Street,tick:State<Long>,height:Float){
             val c=it.nativeCanvas
             c.withSave {
                 if(game.facing<0)c.scale(-1f,1f,x,y)
-                c.drawBitmap(art.sprite,src,dest,paint)
+                c.drawBitmap(sprite,src,dest,paint)
             }
         }
     }
@@ -117,32 +137,20 @@ fun Hud(device:Device,light:Light,energy:Int,showRay:Boolean,compact:Boolean){
     val percent=remember(locale){NumberFormat.getPercentInstance(locale)}
     val time=remember(device.time,locale){java.text.SimpleDateFormat("HH:mm",locale).format(Date(device.time))}
     val title=stringResource(listOf(R.string.dawn,R.string.morning,R.string.day,R.string.sunset,R.string.evening,R.string.night)[light.ordinal])
-    val shadow=Shadow(Color.Black,Offset(2f,4f),6f)
-    Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=if(compact)2.dp else 12.dp),
+    val local=Weather.current
+    Row(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=if(compact)2.dp else 10.dp),
         horizontalArrangement=Arrangement.SpaceBetween){
-        Column(Modifier.weight(1f)){
-            if(!compact) Text(stringResource(R.string.app_name),color=Lime,letterSpacing=2.sp,
-                fontFamily=StreetFont,fontSize=12.sp,style=TextStyle(shadow=shadow))
-            Text(stringResource(R.string.district),color=Cream,fontFamily=StreetFont,
-                fontSize=if(compact)18.sp else 25.sp,style=TextStyle(shadow=shadow))
-            if(!compact)Row(verticalAlignment=Alignment.CenterVertically){
-                Canvas(Modifier.size(13.dp)){
-                    drawCircle(Peach,size.width*.34f)
-                    drawLine(Peach,Offset(0f,size.height*.84f),Offset(size.width,size.height*.84f),1.dp.toPx())
-                }
-                Text(title,Modifier.padding(start=5.dp),color=Peach,fontSize=13.sp,style=TextStyle(shadow=shadow))
-            }
+        Column(Modifier.weight(1f).clickable(onClick=local.refresh)){
+            if(!compact)Print(stringResource(R.string.app_name),32,family=Brand,edge=4.2f)
+            Print(local.title,if(compact)16 else 20,family=StreetFont,tone=Gold)
+            if(!compact)Print(local.line,14,lines=2)
         }
         Column(horizontalAlignment=Alignment.End){
-            val text=TextStyle(fontFamily=StreetFont,fontSize=if(compact)23.sp else 34.sp,letterSpacing=1.sp)
-            Box{
-                Text(time,style=text.copy(drawStyle=Stroke(width=4.dp.value*androidx.compose.ui.platform.LocalDensity.current.density,
-                    join=StrokeJoin.Round)),color=Color.Black,modifier=Modifier.clearAndSetSemantics{})
-                Text(time,style=text,color=Cream)
-            }
+            Print(time,if(compact)19 else 26,family=Numbers,edge=4.5f)
             Gauge(stringResource(if(device.charging)R.string.charging else R.string.battery),
                 device.battery,if(device.charging)Peach else Color(0xFFFF725D),percent,false,compact)
-            if(showRay && !compact)Gauge(stringResource(R.string.energy),energy,Lime,percent,true,false)
+            if(showRay && !compact)Gauge(stringResource(R.string.energy),energy,Gold,percent,true,false)
+            if(!compact)Print(title,12,tone=Peach)
         }
     }
 }
@@ -165,7 +173,7 @@ private fun Gauge(label:String,value:Int,tint:Color,format:NumberFormat,bolt:Boo
             .background(Color.Black).padding(2.dp)){
             Box(Modifier.fillMaxHeight().fillMaxWidth(value/100f).background(tint))
         }
-        Text(caption,color=Cream,fontFamily=StreetFont,fontSize=11.sp,lineHeight=16.sp,
+        Text(caption,color=Cream,fontFamily=PersonalFont.current ?: StreetFont,fontSize=11.sp,lineHeight=16.sp,
             textAlign=TextAlign.End,modifier=Modifier.widthIn(min=34.dp))
     }
 }

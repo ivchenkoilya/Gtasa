@@ -39,9 +39,9 @@ private class Geometry(val w:Float,val h:Float,val dp:Float,val page:Int,val o:O
     val cells=buildList {
         val cols=if(landscape)8 else 4
         val cw=(w-20*dp)/cols
-        val size=min(listOf(42,50,59)[o.icons]*dp,min(cw*.76f,h*(if(landscape).145f else .092f)))
-        val cellH=size+if(o.labels)22*dp else 0f
-        val base=if(landscape)max(61*dp,h*.24f) else max(if(compact)56*dp else 106*dp,h*.197f)
+        val size=min(listOf(48,58,66)[o.icons]*dp,min(cw*.76f,h*(if(landscape).145f else .092f)))
+        val cellH=size+if(o.labels)32*dp else 0f
+        val base=if(landscape)max(61*dp,h*.24f) else max(if(compact)56*dp else 122*dp,h*.19f)
         val stride=min(h*.187f,max(cellH+6*dp,h*.147f))
         repeat(PAGE_SIZE){i->
             add(Cell(i+PAGE_SIZE*page,Offset(10*dp+(i%cols+.5f)*cw,base+(i/cols)*stride+cellH/2),
@@ -50,7 +50,7 @@ private class Geometry(val w:Float,val h:Float,val dp:Float,val page:Int,val o:O
         repeat(4){i->
             val col=if(i<2)i else i+1
             val dw=(w-32*dp)/5
-            val dim=min(min(49*dp,footer*.69f),dw*.78f)
+            val dim=min(min(56*dp,footer*.76f),dw*.78f)
             add(Cell(DOCK+i,Offset(16*dp+(col+.5f)*dw,h-footer/2),dw,footer,dim,true))
         }
     }
@@ -58,9 +58,29 @@ private class Geometry(val w:Float,val h:Float,val dp:Float,val page:Int,val o:O
 
 @Composable
 fun StreetDesk(vm:HomeModel,art:Art?,o:Options,game:Street,device:Device,page:Int,map:Map<String,Entry>,
-    active:Boolean,placing:Entry?,onPage:()->Unit,onApps:()->Unit,settings:()->Unit,menu:()->Unit,
+    active:Boolean,placing:Entry?,onPage:()->Unit,onApps:()->Unit,tools:()->Unit,settings:()->Unit,menu:()->Unit,
     onSlot:(Int)->Unit,onHold:(Int)->Unit,cancel:()->Unit){
     val clock=remember{mutableLongStateOf(0L)}
+    val sky=remember{mutableLongStateOf(0L)}
+    val fx=Fx.current
+    var notice by remember{mutableIntStateOf(0)}
+    var noticeId by remember{mutableIntStateOf(0)}
+    fun react(text:Int,sound:Item){
+        fx?.play(sound)
+        notice=text;noticeId++
+    }
+    LaunchedEffect(noticeId){if(notice!=0){delay(1900);notice=0}}
+    var last by remember{mutableStateOf<Device?>(null)}
+    LaunchedEffect(device.battery,device.charging){
+        val before=last
+        if(before!=null)when {
+            before.charging!=device.charging -> if(device.charging)react(R.string.plugged,Item.IN) else react(R.string.unplugged,Item.OUT)
+            device.charging && device.battery==100 && before.battery<100 -> react(R.string.full,Item.IN)
+            device.battery<=15 && before.battery>15 && !device.charging -> react(R.string.low,Item.OUT)
+        }
+        last=device
+    }
+    LaunchedEffect(o.autoJump){game.autoJump=o.autoJump}
     val light=remember(device.time){lightAt(Calendar.getInstance().apply{timeInMillis=device.time}.get(Calendar.HOUR_OF_DAY))}
     val saver=device.saving || o.saver
     var energy by remember{mutableIntStateOf(game.stamina.roundToInt())}
@@ -77,11 +97,14 @@ fun StreetDesk(vm:HomeModel,art:Art?,o:Options,game:Street,device:Device,page:In
                 game.tick(elapsed/1000f,speed)
                 energy=game.stamina.roundToInt()
             }
-            clock.longValue+=elapsed
-            delay(if(saver)75L else if(!o.character || game.motion==Motion.REST || game.motion==Motion.IDLE)53L else 26L)
+            if(o.character)clock.longValue=now
+            if(!saver && now-sky.longValue>=96L)sky.longValue=now
+            // Never delay an active walk, drag or flight. Only the sky is sampled at 10 Hz.
+            if(saver)delay(72L)
+            else if(!o.character || game.motion==Motion.REST || game.motion==Motion.IDLE)delay(54L)
         }
     }
-    District(art,light,clock,!saver)
+    District(art,light,sky,!saver)
     BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()){
         val d=LocalDensity.current
         val g=remember(constraints,d,page,o){Geometry(constraints.maxWidth.toFloat(),constraints.maxHeight.toFloat(),d.density,page,o)}
@@ -91,10 +114,12 @@ fun StreetDesk(vm:HomeModel,art:Art?,o:Options,game:Street,device:Device,page:In
                 if(cell.dock)cell.center.y-cell.icon/2 else cell.top,cell.icon/2)
         }}
         LaunchedEffect(g,platforms){game.layout(g.w,g.floor,g.dp,g.heroHeight,platforms)}
-        val actions by rememberUpdatedState(listOf(onApps,onPage,settings,menu))
-        val scope=rememberCoroutineScope()
+        val actions by rememberUpdatedState(listOf(onApps,onPage,settings,menu,tools))
+
         var lastTap by remember{mutableLongStateOf(-1000L)}
-        var tapJob by remember{mutableStateOf<Job?>(null)}
+
+        var editing by remember(placing){mutableStateOf(false)}
+        androidx.activity.compose.BackHandler(editing){editing=false}
         var dragging by remember(g){mutableIntStateOf(-1)}
         var shift by remember(g){mutableStateOf(Offset.Zero)}
         val gestures=Modifier.pointerInput(g,entries,placing,active){
@@ -104,7 +129,7 @@ fun StreetDesk(vm:HomeModel,art:Art?,o:Options,game:Street,device:Device,page:In
                 val p=down.position
                 val ray=o.character && placing==null && abs(p.x-game.x)<g.heroHeight*.33f &&
                     p.y>game.y-g.heroHeight && p.y<game.y+5*g.dp
-                if(p.y>g.floor || entries.any{(c,e)->c.hit(p) && (e!=null || placing!=null)})return@awaitEachGesture
+                if(p.y>g.floor || (!ray && o.hud && p.y<min(g.h*.18f,116*g.dp)) || entries.any{(c,e)->c.hit(p) && (e!=null || placing!=null)})return@awaitEachGesture
                 var delta=Offset.Zero
                 var lifted=false
                 var elapsed=0L
@@ -134,14 +159,15 @@ fun StreetDesk(vm:HomeModel,art:Art?,o:Options,game:Street,device:Device,page:In
                         ray && side -> game.go(if(delta.x>0)1 else -1)
                         ray && elapsed>=viewConfiguration.longPressTimeoutMillis -> actions[3]()
                         ray && down.uptimeMillis-lastTap<viewConfiguration.doubleTapTimeoutMillis -> {
-                            tapJob?.cancel();lastTap=-1000L;game.dance()
+                            lastTap=-1000L;game.dance();react(R.string.groove,Item.TAP)
                         }
                         ray -> {
                             lastTap=down.uptimeMillis
-                            tapJob=scope.launch{delay(295);game.tap()}
+                            game.tap();react(R.string.greeting,Item.TAP)
                         }
                         side -> actions[1]()
                         placing==null && up -> actions[0]()
+                        placing==null && delta.y>38*g.dp -> actions[4]()
                         placing==null && elapsed>=viewConfiguration.longPressTimeoutMillis && delta.getDistance()<viewConfiguration.touchSlop -> actions[2]()
                     }
                 } finally { if(lifted)game.release() }
@@ -151,47 +177,36 @@ fun StreetDesk(vm:HomeModel,art:Art?,o:Options,game:Street,device:Device,page:In
             if(o.hud && placing==null)Hud(device,light,energy,o.character,g.compact)
             val foot=with(d){g.footer.toDp()}
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(foot)
-                .padding(horizontal=12.dp,vertical=3.dp).clip(RoundedCornerShape(26.dp))
-                .background(Ink.copy(alpha=.83f)).border(1.dp,Cream.copy(alpha=.2f),RoundedCornerShape(26.dp)))
+                .background(Brush.verticalGradient(listOf(Ink.copy(alpha=.54f),Ink)))
+                .drawBehind{drawLine(Gold,Offset.Zero,Offset(size.width,0f),2.dp.toPx())})
             val drawerSize=minOf(foot*.74f,with(d){g.w.toDp()}*.142f,53.dp)
             if(placing==null) {
                 val apps=stringResource(R.string.all_apps)
-                Box(Modifier.align(Alignment.BottomCenter).padding(bottom=(foot-drawerSize)/2).size(drawerSize)
-                    .clip(CircleShape).background(Lime).clickable(onClick=onApps).semantics{contentDescription=apps},
-                    contentAlignment=Alignment.Center){
-                    Canvas(Modifier.fillMaxSize(.49f)){
-                        val step=size.width/3
-                        repeat(9){i->drawRoundRect(Ink,Offset((i%3+.14f)*step,(i/3+.14f)*step),Size(step*.72f,step*.72f),CornerRadius(step*.2f))}
-                    }
-                }
+                Sticker(26,Modifier.align(Alignment.BottomCenter).padding(bottom=(foot-drawerSize)/2).size(drawerSize)
+                    .clickable(onClick=onApps).semantics{contentDescription=apps})
             }
             Row(Modifier.align(Alignment.BottomCenter).padding(bottom=foot+3.dp).fillMaxWidth().height(48.dp)
-                .padding(horizontal=17.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
-                if(o.character && placing==null) {
-                    TextButton(onClick=menu,contentPadding=PaddingValues(horizontal=10.dp)){
-                        Canvas(Modifier.size(7.dp)){drawCircle(Lime)}
-                        Text(stringResource(R.string.ray),Modifier.padding(start=7.dp),color=Cream,fontFamily=StreetFont)
-                    }
-                }else Spacer(Modifier.size(58.dp,1.dp))
-                val marker=stringResource(R.string.home_page,page+1)
-                Row(Modifier.width(92.dp).height(48.dp).clip(CircleShape).clickable(onClick=onPage)
-                    .semantics{contentDescription=marker},verticalAlignment=Alignment.CenterVertically,
-                    horizontalArrangement=Arrangement.spacedBy(6.dp,Alignment.CenterHorizontally)){
-                    repeat(2){i->Box(Modifier.size(if(i==page)24.dp else 7.dp,7.dp).background(if(i==page)Lime else Cream.copy(alpha=.55f),CircleShape))}
+                .padding(horizontal=13.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
+                if(placing==null){
+                    val label=stringResource(R.string.tools)
+                    Sticker(29,Modifier.size(45.dp).clickable(onClick=tools).semantics{contentDescription=label})
+                    if(o.character)Print(stringResource(R.string.ray),14,Modifier.clickable(onClick=menu).padding(6.dp))
                 }
-                val desc=stringResource(R.string.settings)
-                if(placing==null)Box(Modifier.size(58.dp,48.dp).clip(CircleShape).clickable(onClick=settings)
-                    .semantics{contentDescription=desc},contentAlignment=Alignment.Center){
-                    Canvas(Modifier.size(23.dp)){
-                        val w=size.width
-                        repeat(3){i->
-                            val y=(.2f+.3f*i)*w
-                            val x=(if(i==1).7f else .28f)*w
-                            drawLine(Cream,Offset(.04f*w,y),Offset(w*.96f,y),1.7.dp.toPx(),StrokeCap.Round)
-                            drawCircle(Cream,3.dp.toPx(),Offset(x,y));drawCircle(Ink,1.3.dp.toPx(),Offset(x,y))
-                        }
-                    }
+                val marker=stringResource(R.string.home_page,page+1)
+                Row(Modifier.width(64.dp).height(48.dp).clickable(onClick=onPage)
+                    .semantics{contentDescription=marker},verticalAlignment=Alignment.CenterVertically,
+                    horizontalArrangement=Arrangement.spacedBy(7.dp,Alignment.CenterHorizontally)){
+                    repeat(2){i->Box(Modifier.rotate(45f).size(9.dp).background(if(i==page)Gold else Ink).border(1.dp,Cream))}
+                }
+                if(placing==null) {
+                    Print(stringResource(R.string.edit),14,Modifier.clickable{editing=!editing}.padding(6.dp),tone=if(editing)Gold else Cream)
+                    val desc=stringResource(R.string.settings)
+                    Sticker(31,Modifier.size(46.dp).clickable(onClick=settings).semantics{contentDescription=desc})
                 } else TextButton(cancel){Text(stringResource(R.string.cancel))}
+            }
+            if(notice!=0 && placing==null){
+                Print(stringResource(notice),18,Modifier.align(Alignment.BottomCenter)
+                    .padding(bottom=foot+with(d){g.heroHeight.toDp()}+55.dp),tone=Gold,edge=3.8f)
             }
             if(placing!=null) {
                 Text(stringResource(R.string.pin_help),Modifier.padding(12.dp).fillMaxWidth()
@@ -214,27 +229,35 @@ fun StreetDesk(vm:HomeModel,art:Art?,o:Options,game:Street,device:Device,page:In
                     ){change,amount->change.consume();shift+=amount}
                 }
                 if(e!=null || placing!=null || dragging>=0 || c.dock) key(index,e?.key){
-                    val label=e?.title ?: stringResource(R.string.add)
+                    val label=if(e==null)stringResource(R.string.add) else o.name(e)
                     Column(Modifier.zIndex(if(isDragging)5f else 0f)
                         .offset{IntOffset((c.center.x-c.width/2+if(isDragging)shift.x else 0f).roundToInt(),
                             (c.top+if(isDragging)shift.y else 0f).roundToInt())}
                         .size(with(d){c.width.toDp()},with(d){c.height.toDp()})
                         .then(drag).clip(RoundedCornerShape(15.dp))
                         .background(if(placing!=null || isDragging)Ink.copy(alpha=.56f) else Color.Transparent)
-                        .clickable{onSlot(index)}.semantics{
+                        .clickable{if(editing && e!=null)onHold(index) else onSlot(index)}.semantics{
                             contentDescription=label
                             if(e!=null && placing==null)onLongClick {onHold(index);true}
                         },horizontalAlignment=Alignment.CenterHorizontally,
                         verticalArrangement=if(c.dock)Arrangement.Center else Arrangement.Top){
                         if(e!=null)AppLogo(vm,e,px) else Plus(px)
-                        if(!c.dock && o.labels && e!=null)Text(e.title,Modifier.padding(horizontal=2.dp,vertical=1.dp)
-                            .background(Color.Black.copy(alpha=.45f),CircleShape).padding(horizontal=6.dp).clearAndSetSemantics{},
-                            color=Color.White,fontWeight=FontWeight.SemiBold,fontSize=11.sp,lineHeight=16.sp,
-                            maxLines=1,overflow=TextOverflow.Ellipsis,style=TextStyle(shadow=Shadow(Color.Black,Offset(1f,1f),3f)))
+                        if(!c.dock && o.labels && e!=null)Print(label,13,Modifier.padding(horizontal=2.dp)
+                            .clearAndSetSemantics{},lines=2,center=true)
+                    }
+                    if(editing && e!=null && !isDragging){
+                        val remove=stringResource(R.string.remove)+" "+label
+                        Box(Modifier.zIndex(4f).offset{
+                            IntOffset((c.center.x+c.width/2-34*g.dp).roundToInt(),(c.top-6*g.dp).roundToInt())
+                        }.size(35.dp).clickable{vm.put(index,"")}.semantics{contentDescription=remove}
+                            .padding(4.dp).background(Color(0xFFD43824),CircleShape).border(2.dp,Cream,CircleShape),
+                            contentAlignment=Alignment.Center){
+                            Box(Modifier.size(13.dp,3.dp).background(Cream))
+                        }
                     }
                 }
             }
-            if(o.character && placing==null)Ray(art,game,clock,g.heroHeight)
+            if(o.character && placing==null && !editing)Ray(art,game,clock,g.heroHeight)
         }
     }
 }

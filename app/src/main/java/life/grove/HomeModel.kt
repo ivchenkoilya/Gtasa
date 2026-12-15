@@ -32,6 +32,9 @@ const val SLOTS = DOCK + 4
 data class Options(
     val language:String="", val character:Boolean=true, val hud:Boolean=true,
     val labels:Boolean=true, val saver:Boolean=false, val size:Int=1, val speed:Int=1,
+    val weather:Boolean=false,val contacts:Boolean=false,val autoJump:Boolean=false,
+    val effects:Boolean=true, val retro:Boolean=true,
+    val names:Map<String,String> = emptyMap(),val custom:Map<String,Int> = emptyMap(),
     val icons:Int=1, val intro:Boolean=true, val pins:List<String>?=null, val ignored:Set<String> = emptySet()
 )
 data class Saved(val options: Options, val snapshot: Snapshot)
@@ -49,7 +52,11 @@ data class Saved(val options: Options, val snapshot: Snapshot)
         fun index(name:String)=(p[intPreferencesKey(name)] ?: 1).coerceIn(0,2)
         return Saved(
             Options(p[language].orEmpty(),flag("ray"),flag("hud"),flag("labels"),flag("save",false),
-                index("size"),index("speed"),index("icons"),flag("intro"),
+                index("size"),index("speed"),flag("weather",false),flag("contacts",false),flag("jump",false),
+                flag("effects"),flag("retro"),
+                p[stringSetPreferencesKey("names")].orEmpty().associate{it.substringBefore('|') to it.substringAfter('|')},
+                p[stringSetPreferencesKey("custom")].orEmpty().associate{it.substringBefore('|') to it.substringAfter('|').toInt()},
+                index("icons"),flag("intro"),
                 p[slots]?.split('|')?.takeIf{it.size==SLOTS},p[ignored].orEmpty()),
             Snapshot(p[x] ?: .48f,p[energy] ?: 76,p[last] ?: 0L)
         )
@@ -57,6 +64,13 @@ data class Saved(val options: Options, val snapshot: Snapshot)
     suspend fun save(o:Options) {
         store.edit { p->
             p[language]=o.language
+            p[booleanPreferencesKey("weather")]=o.weather
+            p[booleanPreferencesKey("contacts")]=o.contacts
+            p[booleanPreferencesKey("jump")]=o.autoJump
+            p[booleanPreferencesKey("effects")]=o.effects
+            p[booleanPreferencesKey("retro")]=o.retro
+            p[stringSetPreferencesKey("names")]=o.names.map{it.key+"|"+it.value}.toSet()
+            p[stringSetPreferencesKey("custom")]=o.custom.map{it.key+"|"+it.value}.toSet()
             p[booleanPreferencesKey("ray")]=o.character
             p[booleanPreferencesKey("hud")]=o.hud
             p[booleanPreferencesKey("labels")]=o.labels
@@ -107,7 +121,7 @@ data class Entry(val key:String,val title:String,val info:LauncherActivityInfo)
         cache.get(e.key) ?: run {
             val drawable=try { e.info.getBadgedIcon(context.resources.displayMetrics.densityDpi) }
                 catch (_:RuntimeException){context.packageManager.defaultActivityIcon}
-            drawable.toBitmap(156,156).also{cache.put(e.key,it)}
+            printIcon(drawable.toBitmap(96,96,Bitmap.Config.ARGB_8888),e.key).also{cache.put(e.key,it)}
         }
     }
     fun launch(e:Entry) = launcher.startMainActivity(e.info.componentName,user,null,null)
@@ -146,7 +160,7 @@ class HomeModel @Inject constructor(private val storage:HomeStorage,private val 
     private fun suggested(apps:List<Entry>):List<String>{
         val available=apps.toMutableList()
         val order=mutableListOf<String>()
-        val patterns=listOf("dialer|contacts","messag|mms|telegram","chrome|browser|sbrowser","camera")
+        val patterns=listOf("dialer|incallui","messag|mms|telegram","chrome|browser|sbrowser","camera")
         for (regex in patterns) {
             val pick=available.firstOrNull{Regex(regex,RegexOption.IGNORE_CASE).containsMatchIn(it.key)}
             order+=pick?.key.orEmpty()

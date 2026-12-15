@@ -41,6 +41,7 @@ class Street(private val random: Random = Random.Default, saved: Snapshot = Snap
     var facing = 1; private set
     var stamina = saved.recovered(now).toFloat(); private set
     var light = Light.DAY
+    var autoJump = false
     var plugged = false; private set
     var low = false; private set
     private var full = false
@@ -81,7 +82,7 @@ class Street(private val random: Random = Random.Default, saved: Snapshot = Snap
         supports=items.filter { it.x in margin..(width-margin) && it.y in (height*1.1f)..(ground-4) }
         if(resize) {
             x=clamp(fraction*w);y=ground;support=null
-            set(Motion.IDLE,.65f)
+            if(motion==Motion.IDLE)set(Motion.IDLE,.65f)
         } else if (support!=null && supports.none { it.id==support && it.y==y && it.x==x } ||
             (motion==Motion.CROUCH || motion==Motion.LEAP) && destination!=null && destination !in supports) {
             drop()
@@ -91,6 +92,7 @@ class Street(private val random: Random = Random.Default, saved: Snapshot = Snap
         val charged = percent>=100 && charging
         if((charged && !full) || (charging && !plugged)) pending=Motion.CELEBRATE
         else if(percent<=15 && !charging && !low) pending=Motion.REST
+        else if(plugged && !charging) pending=Motion.STRETCH
         low=percent<=15 && !charging
         full=charged;plugged=charging
         if(initializedPower && pending!=null && !airborne && motion!=Motion.HELD && motion!=Motion.CROUCH)
@@ -153,7 +155,8 @@ class Street(private val random: Random = Random.Default, saved: Snapshot = Snap
     private fun choose() {
         pending?.let {pending=null;set(it);return}
         between++
-        if(between>=3 && supports.isNotEmpty()){
+        if(!autoJump && support!=null){ drop();return }
+        if(autoJump && between>=6 && supports.isNotEmpty()){
             between=0
             if(support!=null && random.nextFloat()<.34f)startJump(null,clamp(random.nextFloat()*width))
             else jump()
@@ -164,7 +167,7 @@ class Street(private val random: Random = Random.Default, saved: Snapshot = Snap
             if(light==Light.NIGHT || low || stamina<22)repeat(5){add(Motion.REST)}
             else {add(Motion.DANCE);add(Motion.RUN)}
             if(support==null) repeat(4){add(Motion.WALK)}
-            if(supports.isNotEmpty())repeat(4){add(Motion.LEAP)}
+            if(autoJump && supports.isNotEmpty())add(Motion.LEAP)
         }.filter { it!=lastChoice }.random(random)
         lastChoice=pick
         when(pick) {

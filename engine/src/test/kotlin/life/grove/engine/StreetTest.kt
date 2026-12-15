@@ -45,7 +45,23 @@ class StreetTest {
         game.go(1);advance(3);assertTrue(game.x>180f)
         game.hold(-300f,900f);assertTrue(game.x>0);assertEquals(640f,game.y)
     }
+    @Test fun streetLevelByDefault() {
+        layout(a,b)
+        repeat(12000) { game.tick(.04f); assertEquals(640f, game.y) }
+        game.jump();advance(70)
+        assertTrue(game.y<640f)
+        advance(400);assertEquals(640f,game.y)
+    }
+    @Test fun disconnected() {
+        layout();game.battery(74,false);game.battery(75,true);advance(2)
+        assertEquals(Motion.CELEBRATE, game.motion)
+        game.battery(75,false);advance(2)
+        assertEquals(Motion.STRETCH,game.motion)
+        game.battery(75,false);advance(3)
+        assertEquals(Motion.STRETCH,game.motion)
+    }
     @Test fun autonomousSoak() {
+        game.autoJump=true
         layout(a,b);val seen=mutableSetOf<Motion>()
         repeat(30000){
             game.tick(.04f,1.35f);seen+=game.motion

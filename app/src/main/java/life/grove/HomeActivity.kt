@@ -61,7 +61,8 @@ class HomeActivity:ComponentActivity() {
             val config=remember(base,tag){Configuration(base).apply {if(tag.isNotBlank())setLocale(Locale.forLanguageTag(tag))}}
             val local=remember(ctx,config){ctx.createConfigurationContext(config)}
             CompositionLocalProvider(LocalConfiguration provides config, LocalContext provides local, LocalContentColor provides Cream) {
-                MaterialTheme(colorScheme=darkColorScheme(primary=Lime,onPrimary=Ink,surface=Ink,background=Ink,
+                LocalStyle(state.options){
+                MaterialTheme(typography=streetType(PersonalFont.current ?: LabelFont),colorScheme=darkColorScheme(primary=Gold,onPrimary=Ink,surface=Ink,background=Ink,
                     onSurface=Cream, onBackground=Cream,secondary=Peach, surfaceContainerHigh=Panel)) {
                     val err=state.error
                     LaunchedEffect(err) { if(err!=null){Toast.makeText(local,local.getString(err),Toast.LENGTH_LONG).show();vm.error(null)} }
@@ -72,6 +73,7 @@ class HomeActivity:ComponentActivity() {
                 }
             }
         }
+    }
     }
     override fun onNewIntent(intent:Intent) {super.onNewIntent(intent); setIntent(intent);homeIntent++}
     override fun onResume() {super.onResume();checkHome()}
@@ -124,7 +126,8 @@ data class Focused(val entry:Entry,val slot:Int?)
 @Composable
 fun HomeScreen(vm:HomeModel,state:HomeState,homeIntent:Int,isDefault:Boolean,requestHome:()->Unit){
     val o=state.options
-    val art=loadArt()
+    val art=loadArt(o.character,o.retro)
+    val fx=Fx.current
     val game=remember(vm){Street(saved=state.snapshot,now=System.currentTimeMillis())}
     var screen by remember { mutableStateOf(Sheet.DESK) }
     var page by remember { mutableIntStateOf(0) }
@@ -135,13 +138,18 @@ fun HomeScreen(vm:HomeModel,state:HomeState,homeIntent:Int,isDefault:Boolean,req
     val lifecycle by androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val active=lifecycle==Lifecycle.State.RESUMED
     val device=deviceState(game,vm,active)
+    var custom by remember{mutableStateOf<Entry?>(null)}
+    var quick by remember{mutableStateOf(false)}
+    val local=weatherState(vm,o,active && screen==Sheet.DESK && o.hud && !o.intro)
     val map=remember(state.apps){state.apps.associateBy{it.key}}
-    fun home(){screen=Sheet.DESK;focused=null;rayMenu=false;picking=null;placing=null}
+    fun home(){quick=false;custom=null;screen=Sheet.DESK;focused=null;rayMenu=false;picking=null;placing=null}
     fun choose(i:Int){picking=i;screen=Sheet.APPS}
     LaunchedEffect(homeIntent){if(homeIntent!=0){home();page=0}}
     BackHandler(enabled=screen!=Sheet.DESK || placing!=null || page>0 || isDefault){
+        fx?.play(Item.BACK)
         if(screen!=Sheet.DESK || placing!=null) home() else page=0
     }
+    CompositionLocalProvider(Weather provides local){
     Box(Modifier.fillMaxSize().background(Ink)) {
         if(o.intro) {
             fun done(){vm.change{it.copy(intro=false)}}
@@ -149,11 +157,11 @@ fun HomeScreen(vm:HomeModel,state:HomeState,homeIntent:Int,isDefault:Boolean,req
             District(art,Light.SUNSET,remember{mutableLongStateOf(0L)},false)
             Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp)) {
                 Image(painterResource(R.drawable.grove),null,Modifier.size(64.dp))
-                Text(stringResource(R.string.app_name),color=Cream,fontFamily=StreetFont,fontSize=36.sp)
+                Print(stringResource(R.string.app_name),48,family=Brand,edge=5f)
                 Spacer(Modifier.height(110.dp))
-                Column(Modifier.fillMaxWidth().background(Ink.copy(alpha=.94f),RoundedCornerShape(24.dp)).padding(22.dp),
+                Column(Modifier.fillMaxWidth().background(Ink.copy(alpha=.94f),RoundedCornerShape(2.dp)).padding(22.dp),
                     verticalArrangement=Arrangement.spacedBy(14.dp)) {
-                    Text(stringResource(R.string.welcome),color=Lime,fontFamily=StreetFont,fontSize=24.sp)
+                    Text(stringResource(R.string.welcome),color=Gold,fontFamily=headerFont,fontSize=24.sp)
                     Text(stringResource(R.string.intro),color=Cream)
                     Text(stringResource(R.string.home_hint),color=Soft)
                     MainButton(R.string.try_home){done()}
@@ -161,14 +169,14 @@ fun HomeScreen(vm:HomeModel,state:HomeState,homeIntent:Int,isDefault:Boolean,req
                 }
             }
         } else if(screen==Sheet.DESK) {
-            StreetDesk(vm,art,o,game,device,page,map,active && !o.intro && focused==null && !rayMenu,
-                placing,onPage={page=1-page},onApps={picking=null;screen=Sheet.APPS},
-                settings={screen=Sheet.SETTINGS}, menu={rayMenu=true},
+            StreetDesk(vm,art,o,game,device,page,map,active && !o.intro && focused==null && !rayMenu && !quick && custom==null,
+                placing,onPage={page=1-page},onApps={fx?.play(Item.SELECT);picking=null;screen=Sheet.APPS},tools={fx?.play(Item.SELECT);quick=true},
+                settings={fx?.play(Item.SELECT);screen=Sheet.SETTINGS}, menu={rayMenu=true},
                 onSlot={ slot->
                     val e=placing
                     val app=map[o.pins?.getOrNull(slot)]
                     if(e!=null){vm.put(slot,e.key);placing=null}
-                    else if(app!=null)vm.open(app)
+                    else if(app!=null){fx?.play(Item.SELECT);vm.open(app)}
                     else choose(slot)
                 },onHold={i->map[o.pins?.getOrNull(i)]?.let{focused=Focused(it,i)} ?: choose(i)},
                 cancel={placing=null})
@@ -176,19 +184,26 @@ fun HomeScreen(vm:HomeModel,state:HomeState,homeIntent:Int,isDefault:Boolean,req
             Apps(vm,state.apps,picking!=null,back={home()},open={e->
                 val index=picking
                 home()
-                if(index==null)vm.open(e) else vm.put(index,e.key)
+                if(index==null){fx?.play(Item.SELECT);vm.open(e)} else vm.put(index,e.key)
             },hold={e->focused=Focused(e,null)})
-        } else SettingsPanel(vm,o,isDefault,requestHome){home()}
+        } else {
+            District(art,Light.SUNSET,remember{mutableLongStateOf(0L)},false)
+            SettingsPanel(vm,o,isDefault,requestHome){fx?.play(Item.BACK);home()}
+        }
+    }
+    if(quick)QuickTools(vm,{quick=false}){quick=false;screen=Sheet.SETTINGS}
+    custom?.let{EditIcon(vm,o,it){custom=null}}
     }
     focused?.let { selected->
         val entry=selected.entry
         val slot=selected.slot
         fun dismiss(){focused=null}
-        GroveDialog(null,::dismiss,entry.title){
+        GroveDialog(null,::dismiss,o.name(entry)){
             if(slot!=null) {
                 Action(R.string.replace){dismiss();choose(slot)}
-                Action(R.string.remove){dismiss();vm.put(slot,"")}
+                MainButton(R.string.remove){dismiss();vm.put(slot,"")}
             } else Action(R.string.pin){home();placing=entry}
+            Action(R.string.customize){dismiss();custom=entry}
             val blocked=entry.key in o.ignored
             Action(if(blocked)R.string.jump_on else R.string.jump_off){
                 vm.change{it.copy(ignored=if(blocked)it.ignored-entry.key else it.ignored+entry.key)}
@@ -199,10 +214,12 @@ fun HomeScreen(vm:HomeModel,state:HomeState,homeIntent:Int,isDefault:Boolean,req
         }
     }
     if(rayMenu) GroveDialog(R.string.ray,{rayMenu=false}){
-        Action(R.string.greet){game.greet();rayMenu=false}
+        MainButton(R.string.tools){rayMenu=false;quick=true}
+        Action(R.string.greet){game.tap();rayMenu=false}
         Action(R.string.jump){game.jump();rayMenu=false}
         Action(R.string.dance){game.dance();rayMenu=false}
         Action(R.string.rest){game.rest();rayMenu=false}
+        Action(R.string.hide){vm.change{it.copy(character=false)};rayMenu=false}
         Action(R.string.close){rayMenu=false}
     }
 }
