@@ -30,13 +30,11 @@
     <string name="add">Добавить приложение</string>
     <string name="pin">Разместить на экране</string>
     <string name="pin_help">Выбери место. Если оно занято, ярлык заменится.</string>
-    <string name="open">Открыть</string>
     <string name="remove">Убрать ярлык</string>
     <string name="replace">Выбрать другое приложение</string>
     <string name="details">О приложении</string>
     <string name="jump_on">Разрешить Рэю прыгать сюда</string>
     <string name="jump_off">Запретить Рэю прыгать сюда</string>
-    <string name="layout">Рабочий стол</string>
     <string name="appearance">Оформление</string>
     <string name="show_hud">Часы и индикаторы</string>
     <string name="show_labels">Подписи приложений</string>

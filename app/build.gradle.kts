@@ -16,6 +16,16 @@ android {
         versionName = "0.1.0"
     }
     buildFeatures { compose = true }
+    bundle { language { enableSplit = false } }
+    buildTypes {
+        create("preview") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+        }
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

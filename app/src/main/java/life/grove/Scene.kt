@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
+import androidx.core.graphics.withSave
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -103,16 +104,16 @@ fun Ray(art:Art?,game:Street,tick:State<Long>,height:Float){
         dest.set(x-96*scale,y-204*scale,x+96*scale,y+20*scale)
         drawIntoCanvas {
             val c=it.nativeCanvas
-            c.save()
-            if(game.facing<0)c.scale(-1f,1f,x,y)
-            c.drawBitmap(art.sprite,src,dest,paint)
-            c.restore()
+            c.withSave {
+                if(game.facing<0)c.scale(-1f,1f,x,y)
+                c.drawBitmap(art.sprite,src,dest,paint)
+            }
         }
     }
 }
 @Composable
 fun Hud(device:Device,light:Light,energy:Int,showRay:Boolean,compact:Boolean){
-    val locale=LocalContext.current.resources.configuration.locales[0]
+    val locale=androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
     val percent=remember(locale){NumberFormat.getPercentInstance(locale)}
     val time=remember(device.time,locale){java.text.SimpleDateFormat("HH:mm",locale).format(Date(device.time))}
     val title=stringResource(listOf(R.string.dawn,R.string.morning,R.string.day,R.string.sunset,R.string.evening,R.string.night)[light.ordinal])

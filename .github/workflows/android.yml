@@ -12,24 +12,24 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v5
       - name: Install Android SDK packages
-        run: sdkmanager "platforms;android-36" "build-tools;35.0.0"
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;35.0.0"'
       - name: Resource parity and source assets
         run: python3 tools/verify.py
       - name: Build and verify
-        run: ./gradlew :engine:test :app:lintDebug :app:assembleDebug --stacktrace
+        run: ./gradlew :engine:test :app:lintDebug :app:assemblePreview --stacktrace
       - name: Verify signature and checksum
         run: |
           mkdir dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/GroveLife-0.1.0.apk
+          cp app/build/outputs/apk/preview/app-preview.apk dist/GroveLife-0.1.0.apk
           cd dist
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose GroveLife-0.1.0.apk
           sha256sum GroveLife-0.1.0.apk > SHA256SUMS
@@ -56,4 +56,4 @@ jobs:
         run: |
           cd dist
           sha256sum --check SHA256SUMS
-          gh release create v0.1.0 --target "$GITHUB_SHA" --prerelease --title "GROVE LIFE 0.1.0 — Welcome Home" --notes "Android 11+ · тестовая debug-сборка. Ключ временный. Перед сменой лаунчера попробуй приложение. Установка и возврат к One UI описаны в README." GroveLife-0.1.0.apk SHA256SUMS
+          gh release create v0.1.0 --target "$GITHUB_SHA" --prerelease --title "GROVE LIFE 0.1.0 — Welcome Home" --notes "Android 11+ · тестовая сборка с отладочной подписью. Ключ временный. Перед сменой лаунчера попробуй приложение. Установка и возврат к One UI описаны в README." GroveLife-0.1.0.apk SHA256SUMS

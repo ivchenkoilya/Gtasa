@@ -30,13 +30,11 @@
     <string name="add">Add an app</string>
     <string name="pin">Place on home screen</string>
     <string name="pin_help">Tap a spot to place the app. Choosing an occupied spot replaces its shortcut.</string>
-    <string name="open">Open</string>
     <string name="remove">Remove shortcut</string>
     <string name="replace">Choose another app</string>
     <string name="details">App info</string>
     <string name="jump_on">Let Ray jump here</string>
     <string name="jump_off">Keep Ray off this icon</string>
-    <string name="layout">Home screen</string>
     <string name="appearance">Appearance</string>
     <string name="show_hud">Clock and status bars</string>
     <string name="show_labels">App labels</string>

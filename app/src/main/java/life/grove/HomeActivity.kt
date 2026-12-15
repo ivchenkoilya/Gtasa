@@ -15,6 +15,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -96,13 +99,16 @@ private fun deviceState(game:Street,model:HomeModel,active:Boolean):Device {
             }
         }
         if(active) {
-            ContextCompat.registerReceiver(context,receiver,IntentFilter().apply {
+            // All five actions are protected broadcasts from Android. On API 30 an
+            // app-specific receiver permission prevents delivery of the sticky battery intent.
+            val sticky=ContextCompat.registerReceiver(context,receiver,IntentFilter().apply {
                 addAction(Intent.ACTION_BATTERY_CHANGED)
                 addAction(Intent.ACTION_TIME_TICK)
                 addAction(Intent.ACTION_TIME_CHANGED)
                 addAction(Intent.ACTION_TIMEZONE_CHANGED)
                 addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
-            },ContextCompat.RECEIVER_NOT_EXPORTED)
+            },ContextCompat.RECEIVER_EXPORTED)
+            if(sticky!=null)receiver.onReceive(context,sticky)
             device=device.copy(time=System.currentTimeMillis(),saving=power.isPowerSaveMode)
             game.greet()
         }
@@ -137,7 +143,24 @@ fun HomeScreen(vm:HomeModel,state:HomeState,homeIntent:Int,isDefault:Boolean,req
         if(screen!=Sheet.DESK || placing!=null) home() else page=0
     }
     Box(Modifier.fillMaxSize().background(Ink)) {
-        if(screen==Sheet.DESK) {
+        if(o.intro) {
+            fun done(){vm.change{it.copy(intro=false)}}
+            BackHandler{done()}
+            District(art,Light.SUNSET,remember{mutableLongStateOf(0L)},false)
+            Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp)) {
+                Image(painterResource(R.drawable.grove),null,Modifier.size(64.dp))
+                Text(stringResource(R.string.app_name),color=Cream,fontFamily=StreetFont,fontSize=36.sp)
+                Spacer(Modifier.height(110.dp))
+                Column(Modifier.fillMaxWidth().background(Ink.copy(alpha=.94f),RoundedCornerShape(24.dp)).padding(22.dp),
+                    verticalArrangement=Arrangement.spacedBy(14.dp)) {
+                    Text(stringResource(R.string.welcome),color=Lime,fontFamily=StreetFont,fontSize=24.sp)
+                    Text(stringResource(R.string.intro),color=Cream)
+                    Text(stringResource(R.string.home_hint),color=Soft)
+                    MainButton(R.string.try_home){done()}
+                    if(!isDefault)Action(R.string.home){done();requestHome()}
+                }
+            }
+        } else if(screen==Sheet.DESK) {
             StreetDesk(vm,art,o,game,device,page,map,active && !o.intro && focused==null && !rayMenu,
                 placing,onPage={page=1-page},onApps={picking=null;screen=Sheet.APPS},
                 settings={screen=Sheet.SETTINGS}, menu={rayMenu=true},
@@ -156,15 +179,6 @@ fun HomeScreen(vm:HomeModel,state:HomeState,homeIntent:Int,isDefault:Boolean,req
                 if(index==null)vm.open(e) else vm.put(index,e.key)
             },hold={e->focused=Focused(e,null)})
         } else SettingsPanel(vm,o,isDefault,requestHome){home()}
-    }
-    if(o.intro) {
-        fun done(){vm.change{it.copy(intro=false)}}
-        GroveDialog(R.string.welcome,::done){
-            Text(stringResource(R.string.intro),color=Cream)
-            Text(stringResource(R.string.home_hint),color=Soft)
-            MainButton(R.string.try_home){done()}
-            if(!isDefault)Action(R.string.home){done();requestHome()}
-        }
     }
     focused?.let { selected->
         val entry=selected.entry
